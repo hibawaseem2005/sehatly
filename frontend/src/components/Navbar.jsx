@@ -122,6 +122,9 @@ const Navbar = () => {
         >
           <InventoryIcon sx={{ fontSize: 26 }} />
         </div>
+        <Link to="/admin" style={styles.loginLink}>
+         Admin Login
+        </Link>
 
         {/* User */}
         {user ? (

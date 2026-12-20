@@ -4,8 +4,9 @@ import Vendor from "../models/vendor.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
+import crypto from "crypto";
 import { verifyAdmin } from "../middleware/authMiddleware.js";
-
+import { sendEmail } from "../utils/sendEmail.js";
 const router = express.Router();
 
 // Vendor submits request
@@ -41,32 +42,81 @@ router.get("/requests", verifyAdmin, async (req, res) => {
 router.post("/approve/:id", verifyAdmin, async (req, res) => {
   try {
     const request = await VendorRequest.findById(req.params.id);
-    if (!request) return res.status(404).json({ success: false, message: "Request not found" });
 
-    const password = Math.random().toString(36).slice(-8);
+    if (!request) {
+      return res.status(404).json({
+        success: false,
+        message: "Request not found"
+      });
+    }
+
+    const existingVendor = await Vendor.findOne({
+      email: request.email
+    });
+
+    if (existingVendor) {
+      return res.status(409).json({
+        success: false,
+        message: "Vendor already exists"
+      });
+    }
+
+    const password = crypto.randomBytes(12).toString("hex");
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const vendor = new Vendor({ name: request.name, email: request.email, password: hashedPassword });
+    const vendor = new Vendor({
+      name: request.name,
+      email: request.email,
+      password: hashedPassword
+    });
+
     await vendor.save();
-
-    // send email (optional)
-    const transporter = nodemailer.createTransport({
-      service: "Gmail",
-      auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-    });
-
-    await transporter.sendMail({
-      from: process.env.EMAIL_USER,
-      to: request.email,
-      subject: "Your Vendor Account Approved",
-      text: `Hello ${request.name},\n\nYour Sehatly  Vendor Account is approved. Kindly use the provided E-mail and Password to login to your portal.\nEmail: ${request.email}\nPassword: ${password}`
-    });
-
     await request.deleteOne();
-    res.json({ success: true, message: "Vendor approved!" });
+
+    let emailSent = false;
+
+  if (process.env.SEND_VENDOR_EMAIL === "true") {
+  try {
+
+    await sendEmail(
+      request.email,
+      "Your Sehatly Vendor Account Approved",
+      `Hello ${request.name},
+
+Your vendor account has been approved!
+
+Email: ${request.email}
+Password: ${password}
+
+You can now log in to your vendor portal.
+
+Regards,
+Sehatly Team`
+    );
+
+    emailSent = true;
+
+  } catch (err) {
+    console.error("Email sending failed:", err.message);
+  }
+  }
+
+    res.set("Cache-Control", "no-store");
+
+    res.json({
+      success: true,
+      message: "Vendor approved!",
+      emailSent,
+      email: request.email,
+      ...(emailSent ? {} : { password })
+    });
+
   } catch (err) {
     console.error(err);
-    res.status(500).json({ success: false, message: err.message });
+    res.status(500).json({
+      success: false,
+      message: err.message
+    });
   }
 });
 
@@ -97,10 +147,10 @@ router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
     console.log("Login attempt email:", email);
-    console.log("Login attempt password:", password);
+    
 
     const vendor = await Vendor.findOne({ email });
-    console.log("Vendor found in DB:", vendor);
+    
 
     if (!vendor) return res.status(400).json({ success: false, message: "Invalid credentials!" });
 

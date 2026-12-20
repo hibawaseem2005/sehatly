@@ -104,6 +104,7 @@ export default function AdminDashboard() {
       socket.off("connect");
       socket.off("disconnect");
       socket.off("newOrder");
+      socket.disconnect();
     };
   }, []);
 

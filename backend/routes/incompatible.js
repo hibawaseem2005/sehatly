@@ -1,10 +1,11 @@
 import express from "express";
 import Incompatible from "../models/Incompatible.js";
-
+import { verifyAdmin } from "../middleware/authMiddleware.js";
 const router = express.Router();
 console.log("✅ Incompatible routes loaded");
 
-router.post("/add", async (req, res) => {
+
+router.post("/add",verifyAdmin, async (req, res) => {
   try {
     const { drugA, drugB } = req.body;
     const pair = await Incompatible.create({ drugA, drugB });

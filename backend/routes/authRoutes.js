@@ -9,7 +9,7 @@ const router = express.Router();
 // ✅ User signup
 router.post("/signup", async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password} = req.body;
 
     // check if user already exists
     const existingUser = await User.findOne({ email });
@@ -20,7 +20,12 @@ router.post("/signup", async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // create new user
-    const newUser = new User({ name, email, password: hashedPassword, role });
+    const newUser = new User({
+    name,
+    email,
+    password: hashedPassword,
+    role: "customer"
+});
     await newUser.save();
 
     res.status(201).json({ message: "User registered successfully" });

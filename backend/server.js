@@ -22,11 +22,21 @@ import reminderRoutes from "./routes/reminderRoutes.js";
 import webhookRoutes from "./routes/stripeWebhook.js";
 import verifySession from "./routes/paymentRoutes.js";
 import incompatibleRoutes from "./routes/incompatible.js";
+import jwt from "jsonwebtoken";
+import dns from "node:dns";
+
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 dotenv.config();
 const app = express();
 
 // Allowed frontend origins: the deployed site (FRONTEND_URL) and local development
-const allowedOrigins = [process.env.FRONTEND_URL, "http://localhost:3000"].filter(Boolean);
+const allowedOrigins = [
+    process.env.FRONTEND_URL,
+    ...(process.env.NODE_ENV !== "production"
+        ? ["http://localhost:3000"]
+        : [])
+].filter(Boolean);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -102,6 +112,19 @@ app.get("/medicines", async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
+
+const categoryMap = {
+  "purpose:pain": "650000000000000000000004",
+  "purpose:antibiotic": "650000000000000000000006",
+  "purpose:fever": "650000000000000000000004",
+  "purpose:allergy": "650000000000000000000008",
+  "purpose:antidepressant": "650000000000000000000010",
+  "purpose:diabetes": "650000000000000000000009",
+  "purpose:hypertension": "650000000000000000000011",
+  "purpose:asthma": "650000000000000000000012",
+  "purpose:antifungal": "650000000000000000000013",
+  "purpose:vaccine": "650000000000000000000014"
+};
 
 // Sync medicines from openFDA
 app.get("/api/sync-medicines", async (req, res) => {
@@ -196,6 +219,27 @@ const io = new Server(server, {
   },
 });
 
+io.use((socket, next) => {
+  try {
+    const token = socket.handshake.auth.token;
+
+    if (!token) {
+      return next(new Error("Authentication required"));
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    if (decoded.role !== "admin") {
+      return next(new Error("Admin access required"));
+    }
+
+    socket.user = decoded;
+    next();
+  } catch (err) {
+    next(new Error("Invalid or expired token"));
+  }
+});
+
 io.on("connection", (socket) => {
   console.log("✅ Admin dashboard connected:", socket.id);
 
@@ -207,6 +251,8 @@ io.on("connection", (socket) => {
 // Export io for dashboard to use
 export { io };
 
-server.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+server.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
+});
 
 export default app;
